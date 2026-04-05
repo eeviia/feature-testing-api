@@ -1,45 +1,115 @@
 import { expect, test } from '@playwright/test'
-
 import { StatusCodes } from 'http-status-codes'
+import {
+  createDefaultProduct,
+  createInvalidProduct,
+  createProductToDelete,
+  createProductToUpdate,
+  createUpdatedProduct
+} from '../utils/product.factory'
 
-test('get order with correct id should receive code 200', async ({ request }) => {
-  // Build and send a GET request to the server
-  const response = await request.get('https://backend.tallinn-learning.ee/test-orders/1')
+const baseUrl = 'https://backend.tallinn-learning.ee/products'
+const headerWithValidKey = {
+  'X-API-Key': 'my-secret-api-key',
+}
 
-  // parse raw response body to json
-  const responseBody = await response.json()
-  const statusCode = response.status()
+test('should create product', async ({ request }) => {
+  const requestBody = createDefaultProduct()
 
-  // Log the response status, body and headers
-  console.log('response body:', responseBody)
-  // Check if the response status is 200
-  expect(statusCode).toBe(200)
-})
-
-test('post order with correct data should receive code 201', async ({ request }) => {
-  // prepare request body
-  const requestBody = {
-    status: 'OPEN',
-    courierId: 0,
-    customerName: 'string',
-    customerPhone: 'string',
-    comment: 'string',
-    id: 0,
-  }
-  // Send a POST request to the server
-  const response = await request.post('https://backend.tallinn-learning.ee/test-orders', {
+  const response = await request.post(baseUrl, {
+    headers: headerWithValidKey,
     data: requestBody,
   })
-  // parse raw response body to json
-  const responseBody = await response.json()
-  const statusCode = response.status()
 
-  // Log the response status and body
-  console.log('response status:', statusCode)
-  console.log('response body:', responseBody)
-  expect(statusCode).toBe(StatusCodes.OK)
-  // check that body.comment is string type
-  expect(typeof responseBody.comment).toBe('string')
-  // check that body.courierId is number type
-  expect(typeof responseBody.courierId).toBe('number')
+  expect(response.status()).toBe(StatusCodes.OK)
+})
+
+test('should respond 400 for invalid product', async ({ request }) => {
+  const requestBody = createInvalidProduct()
+
+  const response = await request.post(baseUrl, {
+    headers: headerWithValidKey,
+    data: requestBody,
+  })
+
+  expect(response.status()).toBe(StatusCodes.BAD_REQUEST)
+})
+
+test('should reply 401 for invalid API key', async ({ request }) => {
+  const requestBody = createDefaultProduct()
+  const invalidHeader = { 'X-API-Key': 'wrong-key' }
+
+  const response = await request.post(baseUrl, {
+    headers: invalidHeader,
+    data: requestBody,
+  })
+
+  expect(response.status()).toBe(StatusCodes.UNAUTHORIZED)
+})
+
+test('should get product by id', async ({ request }) => {
+  const createResponse = await request.post(baseUrl, {
+    headers: headerWithValidKey,
+    data: createDefaultProduct(),
+  })
+  const productId = (await createResponse.json()).id
+
+  const getResponse = await request.get(`${baseUrl}/${productId}`, {
+    headers: headerWithValidKey,
+  })
+  const responseBodyJson = await getResponse.json()
+
+  expect(responseBodyJson.id).toBe(productId)
+})
+
+test('should update product successfully', async ({ request }) => {
+  const createResponse = await request.post(baseUrl, {
+    headers: headerWithValidKey,
+    data: createProductToUpdate(),
+  })
+  const productId = (await createResponse.json()).id
+
+  const updateResponse = await request.put(`${baseUrl}/${productId}`, {
+    headers: headerWithValidKey,
+    data: createUpdatedProduct(),
+  })
+
+  expect(updateResponse.status()).toBe(StatusCodes.OK)
+})
+
+test('should respond 400 for PUT with invalid data', async ({ request }) => {
+  const createResponse = await request.post(baseUrl, {
+    headers: headerWithValidKey,
+    data: createProductToUpdate(),
+  })
+  const productId = (await createResponse.json()).id
+
+  const updateResponse = await request.put(`${baseUrl}/${productId}`, {
+    headers: headerWithValidKey,
+    data: createInvalidProduct(),
+  })
+
+  expect(updateResponse.status()).toBe(StatusCodes.BAD_REQUEST)
+})
+
+test('should delete product successfully', async ({ request }) => {
+  const createResponse = await request.post(baseUrl, {
+    headers: headerWithValidKey,
+    data: createProductToDelete(),
+  })
+  const productId = (await createResponse.json()).id
+
+  const deleteResponse = await request.delete(`${baseUrl}/${productId}`, {
+    headers: headerWithValidKey,
+  })
+
+  expect([StatusCodes.NO_CONTENT, StatusCodes.OK]).toContain(deleteResponse.status())
+})
+
+test('should respond 400 for DELETE non-existing product', async ({ request }) => {
+  const deleteResponse = await request.delete(`${baseUrl}/non-existing-id`, {
+    headers: headerWithValidKey,
+  })
+
+  expect(deleteResponse.status()).toBe(StatusCodes.BAD_REQUEST)
 })

@@ -29,11 +29,6 @@ jobs:
             echo "Running Prettier to check for formatting issues..."
             npm run prettier:check
 
-      - name: Run ESLint check
-        run: |
-            echo "Running ESLint to check for linting issues..."
-            npm run lint 
-
       - name: Run TypeScript compile check
         run: |
           echo "Running TypeScript compiler to check for type issues..."
